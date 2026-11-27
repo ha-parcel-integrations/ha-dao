@@ -15,7 +15,7 @@ from typing import Any
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -86,6 +86,9 @@ class DAOTrackingCoordinator(DataUpdateCoordinator[list[dict]]):
         # Every tracked code, delivered ones past the retention filter
         # included: update_contents asks which entry a code belongs to.
         self.known_codes: frozenset[str] = frozenset()
+        # id(parcel) -> the code that was looked up, because a response's own
+        # barcode can differ from it and the contents text is stored by code.
+        self._parcel_codes: dict[int, str] = {}
         self.delivered: list[dict] = []
         # Always empty: the public route is recipient-side only. Kept so the
         # shared platforms need no source check.
@@ -144,6 +147,17 @@ class DAOTrackingCoordinator(DataUpdateCoordinator[list[dict]]):
         if user_value is not None:
             parcel["contents"] = user_value
         return parcel
+
+    @callback
+    def async_reapply_contents(self) -> None:
+        """Re-read the contents store into the published parcels, without a poll."""
+        for parcel in (*(self.data or []), *self.delivered):
+            parcel["contents"] = None
+            self._apply_contents(
+                parcel,
+                self._parcel_codes.get(id(parcel), parcel.get("barcode") or ""),
+            )
+        self.async_update_listeners()
 
     def _tracked(self) -> list[str]:
         """Return the tracked codes from the entry's options."""
@@ -268,6 +282,9 @@ class DAOTrackingCoordinator(DataUpdateCoordinator[list[dict]]):
             )
             for code in tracked
         ]
+        self._parcel_codes = {
+            id(parcel): code for code, parcel in zip(tracked, normalized, strict=True)
+        }
         self.known_codes = frozenset(
             normalize_code(value)
             for code, parcel in zip(tracked, normalized, strict=True)

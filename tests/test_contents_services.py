@@ -193,18 +193,16 @@ async def test_update_contents_works_for_a_code_that_is_not_tracked(hass):
     assert entry.options[CONF_PARCELS] == [{CONF_BARCODE: HUB_CODE}]
 
 
-async def test_update_contents_refreshes_only_when_something_changed(hass):
+async def test_update_contents_reapplies_only_when_something_changed(hass):
     await _setup(hass, [HUB_CODE])
     data = {CONF_TRACKING_CODE: HUB_CODE, "contents": "Running shoes"}
-    with patch.object(
-        DAOTrackingCoordinator, "async_request_refresh", AsyncMock()
-    ) as r:
+    with patch.object(DAOTrackingCoordinator, "async_reapply_contents") as reapply:
         await _call(hass, "update_contents", data)
-        assert r.await_count == 1
+        assert reapply.call_count == 1
         await _call(hass, "update_contents", data)
-        assert r.await_count == 1
+        assert reapply.call_count == 1
         await _call(hass, "update_contents", {CONF_TRACKING_CODE: UNTRACKED})
-        assert r.await_count == 1
+        assert reapply.call_count == 1
 
 
 async def test_an_unchanged_value_writes_nothing(hass):
@@ -278,15 +276,13 @@ async def test_track_parcel_replaces_and_clears_contents_of_a_tracked_code(hass)
     assert entry.options[CONF_PARCELS] == [{CONF_BARCODE: HUB_CODE}]
 
 
-async def test_track_parcel_unchanged_contents_requests_no_refresh(hass):
+async def test_track_parcel_reapplies_only_when_the_contents_changed(hass):
     await _setup(hass, [HUB_CODE])
     data = {CONF_TRACKING_CODE: HUB_CODE, "contents": "Running shoes"}
-    with patch.object(
-        DAOTrackingCoordinator, "async_request_refresh", AsyncMock()
-    ) as r:
+    with patch.object(DAOTrackingCoordinator, "async_reapply_contents") as reapply:
         await _call(hass, "track_parcel", data)
         await _call(hass, "track_parcel", data)
-    assert r.await_count == 1
+    assert reapply.call_count == 1
 
 
 async def test_track_parcel_with_contents_needs_a_loaded_entry(hass):

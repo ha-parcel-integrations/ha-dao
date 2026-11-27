@@ -16,7 +16,7 @@ from typing import Any
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -106,6 +106,8 @@ class DAOCoordinator(DataUpdateCoordinator[list[dict]]):
         # Every code this entry lists, outgoing and delivered ones included:
         # update_contents asks which entry a code belongs to.
         self.known_codes: frozenset[str] = frozenset()
+        # id(parcel) -> the barcode its contents text is stored under.
+        self._parcel_codes: dict[int, str] = {}
         self.delivered: list[dict] = []
         self.outgoing: list[dict] = []
         self.delivered_outgoing: list[dict] = []
@@ -171,12 +173,30 @@ class DAOCoordinator(DataUpdateCoordinator[list[dict]]):
             self._cached_device_id = device.id
         return self._cached_device_id
 
-    def _apply_contents(self, parcel: dict) -> dict:
+    def _apply_contents(self, parcel: dict, code: object = None) -> dict:
         """Put the user's own contents text over the carrier's, when there is one."""
-        user_value = self.contents_store.get(parcel["barcode"])
+        user_value = self.contents_store.get(
+            parcel["barcode"] if code is None else code
+        )
         if user_value is not None:
             parcel["contents"] = user_value
         return parcel
+
+    @callback
+    def async_reapply_contents(self) -> None:
+        """Re-read the contents store into the published parcels, without a poll."""
+        for parcel in (
+            *(self.data or []),
+            *self.delivered,
+            *self.outgoing,
+            *self.delivered_outgoing,
+        ):
+            parcel["contents"] = None
+            self._apply_contents(
+                parcel,
+                self._parcel_codes.get(id(parcel), parcel.get("barcode") or ""),
+            )
+        self.async_update_listeners()
 
     @property
     def _include_history(self) -> bool:
@@ -321,6 +341,10 @@ class DAOCoordinator(DataUpdateCoordinator[list[dict]]):
             self._apply_contents(normalize_parcel(raw, include_history=include_history))
             for raw in outgoing_raw
         ]
+        self._parcel_codes = {
+            id(parcel): parcel["barcode"] or ""
+            for parcel in (*normalized, *normalized_outgoing)
+        }
         self.known_codes = frozenset(
             normalize_code(parcel["barcode"])
             for parcel in (*normalized, *normalized_outgoing)
