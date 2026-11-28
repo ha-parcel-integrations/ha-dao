@@ -319,6 +319,38 @@ async def test_untrack_parcel_skips_an_entry_that_is_not_loaded(hass):
     assert entry.options[CONF_PARCELS] == []
 
 
+async def test_untrack_parcel_while_not_loaded_forgets_the_contents(hass, hass_storage):
+    entry = await _setup(hass, [HUB_CODE])
+    await _call(
+        hass,
+        "update_contents",
+        {CONF_TRACKING_CODE: HUB_CODE, "contents": "Running shoes"},
+    )
+    await _store(entry)._store.async_save(_store(entry)._data_to_save())
+    key = STORE_KEY % entry.entry_id
+    assert hass_storage[key]["data"]["by_code"] == {HUB_CODE: "Running shoes"}
+    entry.mock_state(hass, ConfigEntryState.SETUP_RETRY)
+
+    await _call(hass, "untrack_parcel", {CONF_TRACKING_CODE: HUB_CODE})
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=60))
+    await hass.async_block_till_done()
+
+    assert entry.options[CONF_PARCELS] == []
+    assert HUB_CODE not in hass_storage[key]["data"]["by_code"]
+
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await _call_track_after_reload(hass, entry)
+    assert _contents(entry, HUB_CODE) is None
+
+
+async def _call_track_after_reload(hass, entry):
+    with _polls():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    await _call(hass, "track_parcel", {CONF_TRACKING_CODE: HUB_CODE})
+
+
 async def test_a_stored_value_survives_a_restart_of_the_entry(hass, hass_storage):
     entry = await _setup(hass, [HUB_CODE])
     await _call(

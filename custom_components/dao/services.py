@@ -144,8 +144,12 @@ def async_setup_services(hass: HomeAssistant, *, hub: bool = True) -> None:
         code = normalize_code(call.data[CONF_TRACKING_CODE])
         target = parcel_key(code)
         entry = _resolve_entry(hass)
-        if (store := _contents_store(entry)) is not None:
-            store.async_set(code, None)
+        if (store := _contents_store(entry)) is None:
+            # Not loaded: clear the stored file directly, or the old text would
+            # come back when the same code is tracked again.
+            store = ContentsStore(hass, entry.entry_id)
+            await store.async_load()
+        store.async_set(code, None)
         current = entry.options.get(CONF_PARCELS, [])
         kept = [item for item in current if parcel_key(item[CONF_BARCODE]) != target]
         if len(kept) != len(current):
