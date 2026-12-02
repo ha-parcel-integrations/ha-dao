@@ -66,6 +66,7 @@ needs no sign-in at all — just the number from the shipping confirmation.
 - For the **tracking-code** source: nothing at all — no account, no credentials
 - For the **account** source: a DAO account (the same one used by the DAO app or [send.dao.as](https://send.dao.as)), reachable from a desktop browser during setup. Parcels only show up once DAO's own app or website links them to your account — this integration reads that inbox, it does not manage it
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace (recommended)
@@ -81,6 +82,7 @@ Or click the button below to open it directly in the Marketplace:
 ### Manual
 
 Copy `custom_components/dao` into your `config/custom_components/` folder and restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
