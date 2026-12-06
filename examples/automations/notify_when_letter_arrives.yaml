@@ -1,0 +1,25 @@
+# Notify when DAO reports mail delivered to your mailbox ("Post i din
+# postkasse"). Account entries only, and only once the notices are switched
+# on in the DAO app with your address confirmed through MitID.
+#
+# DAO covers letters, newspapers and magazines, not registered mail, and its
+# delivery registration can come a little before or after the real drop.
+
+alias: "DAO: mail in the mailbox"
+description: Notify when DAO reports mail delivered to your mailbox.
+mode: queued
+max: 5
+
+triggers:
+  - trigger: event
+    event_type: dao_letter_announced
+
+actions:
+  - action: notify.mobile_app
+    data:
+      title: "Mail in your mailbox"
+      message: >-
+        DAO delivered mail
+        {% if trigger.event.data.delivered_at %}
+        at {{ as_timestamp(trigger.event.data.delivered_at) | timestamp_custom('%H:%M') }}
+        {% endif %}

@@ -56,11 +56,11 @@ class DAOTrackingCoordinator(DataUpdateCoordinator[list[dict]]):
     """Polls each tracked code and publishes the canonical parcel lists.
 
     Exposes the same surface as the account coordinator — ``data``,
-    ``delivered``, ``outgoing``, ``delivered_outgoing``, ``last_success_time``
-    and ``current_tier_minutes`` — so ``sensor.py``, ``calendar.py`` and
-    ``button.py`` work against either source untouched. ``outgoing`` and
-    ``delivered_outgoing`` stay empty for good: the public route has no
-    sender view at all.
+    ``delivered``, ``outgoing``, ``delivered_outgoing``, ``letters``,
+    ``last_success_time`` and ``current_tier_minutes`` — so ``sensor.py``,
+    ``calendar.py`` and ``button.py`` work against either source untouched.
+    ``outgoing``, ``delivered_outgoing`` and ``letters`` stay empty for good:
+    the public route has no sender view and no mailbox notices.
     """
 
     config_entry: ConfigEntry
@@ -94,6 +94,7 @@ class DAOTrackingCoordinator(DataUpdateCoordinator[list[dict]]):
         # shared platforms need no source check.
         self.outgoing: list[dict] = []
         self.delivered_outgoing: list[dict] = []
+        self.letters: list[dict] = []
         self._consecutive_429 = 0
         # Consecutive bot-check rejections, for the much longer ban backoff.
         self._consecutive_bans = 0

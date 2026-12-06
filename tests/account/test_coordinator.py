@@ -631,3 +631,106 @@ async def test_a_parcel_the_delivered_list_leaves_out_still_fires_delivered(hass
 
     assert sorted(e.data["barcode"] for e in delivered) == sorted([first, second])
     assert len(coordinator.delivered) == 1
+
+
+# ---------------------------------------------------------------------------
+# mailbox notices
+# ---------------------------------------------------------------------------
+
+NOTICE = {"id": "n-1", "shipmentDeliveredAt": "2026-12-02T10:15:00+01:00"}
+NEWER_NOTICE = {"id": "n-2", "shipmentDeliveredAt": "2026-12-03T10:15:00+01:00"}
+
+
+def _letter_client(*responses) -> AsyncMock:
+    client = _client()
+    client.async_get_parcels.return_value = []
+    client.async_get_mail_deliveries.side_effect = list(responses)
+    return client
+
+
+async def test_letters_are_published_newest_first(hass):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coordinator = DAOCoordinator(hass, _letter_client([NOTICE, NEWER_NOTICE]), entry)
+
+    await coordinator._async_update_data()
+
+    assert [letter["id"] for letter in coordinator.letters] == ["n-2", "n-1"]
+    assert coordinator.letters[0]["raw"] == NEWER_NOTICE
+
+
+async def test_letter_announced_fires_only_for_new_notices(hass):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+    )
+    client = _letter_client([NOTICE], [NOTICE, NEWER_NOTICE], [NOTICE, NEWER_NOTICE])
+    coordinator = DAOCoordinator(hass, client, entry)
+    events = []
+    hass.bus.async_listen(f"{DOMAIN}_letter_announced", lambda e: events.append(e))
+
+    for _ in range(3):
+        await coordinator._async_update_data()
+    await hass.async_block_till_done()
+
+    assert len(events) == 1
+    assert events[0].data["id"] == "n-2"
+    assert events[0].data["delivered_at"] == NEWER_NOTICE["shipmentDeliveredAt"]
+    assert events[0].data["carrier"] == "DAO"
+    assert events[0].data["device_id"] == device.id
+
+
+async def test_first_letter_after_an_empty_start_is_announced(hass):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    coordinator = DAOCoordinator(hass, _letter_client([], [NOTICE]), entry)
+    events = []
+    hass.bus.async_listen(f"{DOMAIN}_letter_announced", lambda e: events.append(e))
+
+    await coordinator._async_update_data()
+    await coordinator._async_update_data()
+    await hass.async_block_till_done()
+
+    assert [e.data["id"] for e in events] == ["n-1"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        DAOApiError("forbidden", status_code=403),
+        DAOAuthError("rejected"),
+        aiohttp.ClientError("down"),
+        TimeoutError(),
+    ],
+)
+async def test_letters_failure_keeps_the_list_and_the_parcels(hass, error):
+    """Most accounts are not verified for notices; that must never fail a poll."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+    client = _letter_client([NOTICE], error)
+    coordinator = DAOCoordinator(hass, client, entry)
+
+    await coordinator._async_update_data()
+    client.async_get_parcels.return_value = [in_transit_sample()]
+    data = await coordinator._async_update_data()
+
+    assert [p["barcode"] for p in data] == [ACTIVE_CODE]
+    assert [letter["id"] for letter in coordinator.letters] == ["n-1"]
+
+
+async def test_letters_fetch_persists_a_rotated_refresh_token(hass):
+    entry = _entry()
+    entry.add_to_hass(hass)
+    client = _letter_client([])
+    coordinator = DAOCoordinator(hass, client, entry)
+
+    async def _rotate():
+        client.refresh_token = "rt-2"
+        return []
+
+    client.async_get_mail_deliveries.side_effect = _rotate
+    await coordinator._async_update_data()
+
+    assert entry.data[CONF_REFRESH_TOKEN] == "rt-2"

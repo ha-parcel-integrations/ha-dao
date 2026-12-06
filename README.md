@@ -57,8 +57,9 @@ needs no sign-in at all — just the number from the shipping confirmation.
 - A `contents` note per parcel (`dao.update_contents`), shown on the calendar event and the next-delivery sensor
 - Per-parcel sensor with the canonical status (`registered` / `in_transit` / `at_pickup_point` / `delivered` / …), the carrier's own status text and a tracking deep-link
 - Summary sensors: incoming parcels, next delivery, awaiting pickup, recently delivered parcels, plus separate outgoing/outgoing-delivered sensors for parcels you sent (account source only)
+- "Post i din postkasse" notices for account entries: a letters sensor and a `dao_letter_announced` event when DAO reports mail in your mailbox
 - Read-only **Deliveries** calendar (empty for now: see the note on delivery windows below)
-- Events + device triggers for no-code automations (parcel registered, status changed, delivered, delivery time changed, plus a narrower outgoing pair)
+- Events + device triggers for no-code automations (parcel registered, status changed, delivered, delivery time changed, letter announced, plus a narrower outgoing pair)
 - Opt-in per-parcel status history
 - Manual refresh button and a diagnostic last-update sensor
 
@@ -67,6 +68,7 @@ needs no sign-in at all — just the number from the shipping confirmation.
 - Home Assistant 2025.12 or newer
 - For the **tracking-code** source: nothing at all — no account, no credentials
 - For the **account** source: a DAO account (the same one used by the DAO app or [send.dao.as](https://send.dao.as)), reachable from a desktop browser during setup. Parcels only show up once DAO's own app or website links them to your account — this integration reads that inbox, it does not manage it
+- For **letters**: "Post i din postkasse" switched on in the DAO app's notification settings, with your address confirmed through MitID. Without it the letters sensor simply stays at 0
 
 <!-- ha-marketplace:exclude-start -->
 ## Installation
@@ -186,6 +188,7 @@ Standard HA removal applies: **Settings → Devices & Services → DAO → ⋮ �
 | `sensor.dao_delivered_parcels` | Recently delivered parcels (see the retention option) |
 | `sensor.dao_outgoing_parcels` | Number of active parcels you sent (account source only) |
 | `sensor.dao_outgoing_delivered_parcels` | Recently delivered outgoing parcels (account source only) |
+| `sensor.dao_letters` | DAO's "Post i din postkasse" notices, listed under the `letters` attribute (`id`, `delivered_at`, and DAO's untouched record as `raw`); account source only |
 | `calendar.dao_deliveries` | Read-only calendar of expected deliveries, no extra API calls — **empty until DAO exposes a delivery window** |
 | `sensor.dao_last_successful_update` | Diagnostic: when DAO was last polled successfully |
 
@@ -231,10 +234,11 @@ The integration fires these on the event bus (also available as device triggers 
 | `dao_parcel_delivery_time_changed` | The expected delivery window changes — never fires on DAO, see above |
 | `dao_outgoing_parcel_status_changed` | An outgoing parcel's canonical status changes, except the final hop to delivered |
 | `dao_outgoing_parcel_delivered` | An outgoing parcel is delivered |
+| `dao_letter_announced` | DAO reports new mail delivered to your mailbox |
 
-The two outgoing events only ever come from an account entry.
+The two outgoing events and the letter event only ever come from an account entry.
 
-Every payload is the full normalised parcel plus the hub's `device_id`. Events are suppressed on the first refresh after start-up. The outgoing pair is deliberately narrower than the incoming one — no `registered`/`delivery_time_changed` equivalent.
+Every parcel payload is the full normalised parcel plus the hub's `device_id`; a letter payload is the letter as the letters sensor lists it, plus `carrier` and `device_id`. Events are suppressed on the first refresh after start-up. The outgoing pair is deliberately narrower than the incoming one — no `registered`/`delivery_time_changed` equivalent.
 
 ## Examples
 

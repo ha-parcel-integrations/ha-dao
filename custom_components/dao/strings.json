@@ -79,7 +79,8 @@
       "parcel_delivered": "A parcel was delivered",
       "parcel_delivery_time_changed": "A parcel's expected delivery time changed",
       "outgoing_parcel_status_changed": "An outgoing parcel's status changed",
-      "outgoing_parcel_delivered": "An outgoing parcel was delivered"
+      "outgoing_parcel_delivered": "An outgoing parcel was delivered",
+      "letter_announced": "A letter was delivered to your mailbox"
     }
   },
   "entity": {
@@ -126,6 +127,10 @@
       "outgoing_delivered_parcels": {
         "name": "Outgoing delivered parcels",
         "unit_of_measurement": "parcels"
+      },
+      "letters": {
+        "name": "Letters",
+        "unit_of_measurement": "letters"
       }
     }
   },

@@ -64,6 +64,7 @@ async def async_setup_entry(
         f"{entry_id}_last_update",
         f"{entry_id}_outgoing_parcels",
         f"{entry_id}_outgoing_delivered_parcels",
+        f"{entry_id}_letters",
     }
     for entity_entry in er.async_entries_for_config_entry(registry, entry_id):
         if (
@@ -92,6 +93,7 @@ async def async_setup_entry(
     if not is_tracking:
         entities.append(DAOOutgoingParcelsSensor(coordinator, entry))
         entities.append(DAOOutgoingDeliveredParcelsSensor(coordinator, entry))
+        entities.append(DAOLettersSensor(coordinator, entry))
 
     async_add_entities(entities)
 
@@ -434,3 +436,29 @@ class DAOOutgoingDeliveredParcelsSensor(
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return the extra state attributes."""
         return {"parcels": self.coordinator.delivered_outgoing}
+
+
+class DAOLettersSensor(CoordinatorEntity[DAOAnyCoordinator], SensorEntity):
+    """Account-only count of DAO's "Post i din postkasse" notices."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "letters"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_attribution = ATTRIBUTION
+    _unrecorded_attributes = frozenset({"letters"})
+
+    def __init__(self, coordinator: DAOAnyCoordinator, entry: ConfigEntry) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{entry.entry_id}_letters"
+        self._attr_device_info = build_device_info(entry)
+
+    @property
+    def native_value(self) -> int:
+        """Return the number of notices DAO currently holds."""
+        return len(self.coordinator.letters)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the notices, newest first."""
+        return {"letters": self.coordinator.letters}

@@ -45,6 +45,7 @@ from ..polling import (  # noqa: F401 - the aliases are re-exported, see below
     stagger_minutes as _stagger_minutes,
 )
 from .client import DAOApiClient, DAOApiError, DAOAuthError
+from .letters import extract_letters
 from .parcels import (
     BOUND_OUTGOING,
     apply_delivered_filter,
@@ -142,6 +143,10 @@ class DAOCoordinator(DataUpdateCoordinator[list[dict]]):
         self._history_cache: dict[str, dict[str, Any]] = {}
         # Timestamp of the last successful poll (diagnostic sensor).
         self.last_success_time: datetime | None = None
+        self.letters: list[dict[str, Any]] = []
+        # None until the first successful letters fetch, so notices already
+        # waiting when HA starts do not announce themselves.
+        self._known_letter_ids: set[str] | None = None
 
     @property
     def current_tier_minutes(self) -> int | None:
@@ -363,6 +368,8 @@ class DAOCoordinator(DataUpdateCoordinator[list[dict]]):
         self._fire_outgoing_change_events(outgoing_all)
         self._known_outgoing_state = snapshot_states(outgoing_all)
 
+        await self._async_update_letters()
+
         self.last_success_time = datetime.now(UTC)
 
         now = dt_util.now()
@@ -373,6 +380,45 @@ class DAOCoordinator(DataUpdateCoordinator[list[dict]]):
             now, self._current_tier_minutes, self.config_entry.entry_id
         )
         return normalized_active
+
+    async def _async_update_letters(self) -> None:
+        """Refresh the mailbox notices; any failure keeps the previous list.
+
+        The notices need a MitID-verified address and DAO's own opt-in, so a
+        rejection here is expected for most accounts and must never fail the
+        parcel poll or start a reauth.
+        """
+        try:
+            items = await self._client.async_get_mail_deliveries()
+        except (DAOApiError, aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug(
+                "DAO mailbox notices unavailable (%s, HTTP %s): %s",
+                type(err).__name__,
+                getattr(err, "status_code", None),
+                err,
+            )
+            return
+        finally:
+            self._persist_refresh_token()
+        self.letters = extract_letters(items)
+        _LOGGER.debug(
+            "DAO mailbox notices: %d received, %d readable",
+            len(items),
+            len(self.letters),
+        )
+        self._fire_letter_events()
+        self._known_letter_ids = {letter["id"] for letter in self.letters}
+
+    def _fire_letter_events(self) -> None:
+        """Fire ``dao_letter_announced`` for notices not seen last time."""
+        if self._known_letter_ids is None:
+            return
+        for letter in self.letters:
+            if letter["id"] not in self._known_letter_ids:
+                self.hass.bus.async_fire(
+                    f"{DOMAIN}_letter_announced",
+                    {**letter, "carrier": "DAO", "device_id": self._device_id()},
+                )
 
     def _fire_change_events(self, parcels: list[dict]) -> None:
         """Fire the incoming event set for this poll. Contract: ``events.py``."""

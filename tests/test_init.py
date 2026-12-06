@@ -256,6 +256,9 @@ async def test_a_tracking_entry_sets_up_without_any_credentials(hass):
     assert not registry.async_get_entity_id(
         "sensor", DOMAIN, f"{entry.entry_id}_outgoing_parcels"
     )
+    assert not registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_letters"
+    )
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
@@ -278,6 +281,25 @@ async def test_an_account_entry_registers_no_services(hass):
 
     assert not hass.services.has_service(DOMAIN, "track_parcel")
     assert hass.services.has_service(DOMAIN, "update_contents")
+
+
+async def test_an_account_entry_keeps_its_letters_sensor_across_a_reload(hass):
+    """The stale-parcel sweep must never take the letters summary for a parcel."""
+    entry = _entry()
+    entry.add_to_hass(hass)
+
+    with (
+        patch(f"{CLIENT}.async_refresh", new=AsyncMock(return_value=None)),
+        patch(f"{CLIENT}.async_get_parcels", new=AsyncMock(return_value=[])),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert er.async_get(hass).async_get_entity_id(
+        "sensor", DOMAIN, f"{entry.entry_id}_letters"
+    )
 
 
 async def test_an_options_change_refreshes_a_tracking_entry(hass):

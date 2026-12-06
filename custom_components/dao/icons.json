@@ -37,6 +37,9 @@
       },
       "outgoing_delivered_parcels": {
         "default": "mdi:package-check"
+      },
+      "letters": {
+        "default": "mdi:email-outline"
       }
     }
   }

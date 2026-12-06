@@ -26,6 +26,7 @@ The coordinator fires these on the HA event bus:
 | `dao_parcel_status_changed` | A parcel's canonical status changes | Same, plus `old_status` / `new_status` |
 | `dao_parcel_delivered` | A parcel reaches the delivered status | Same (fires *instead of* `status_changed` on that final hop) |
 | `dao_parcel_delivery_time_changed` | A parcel's expected delivery time changes | Same, plus `old_planned_from` / `new_planned_from` / `old_planned_to` / `new_planned_to` |
+| `dao_letter_announced` | DAO reports new mail in your mailbox (account source only) | The letter: `id`, `delivered_at`, `raw` — used by [`notify_when_letter_arrives.yaml`](automations/notify_when_letter_arrives.yaml) |
 
 Every payload also carries the account's `device_id`, which is what device
 triggers filter on. Events are suppressed on the first refresh after start-up.

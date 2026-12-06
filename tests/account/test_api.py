@@ -5,6 +5,7 @@ import base64
 from datetime import UTC, datetime, timedelta
 import hashlib
 import json
+import logging
 from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import parse_qs, urlparse
 
@@ -601,3 +602,111 @@ async def test_revoke_posts_the_refresh_token_for_the_app_client():
 async def test_a_failed_revoke_is_an_api_error(session):
     with pytest.raises(DAOApiError):
         await async_revoke(session, "rt-1")
+
+
+# ---------------------------------------------------------------------------
+# mailbox notices
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        [{"shipmentDeliveredAt": "t"}],
+        {"items": [{"shipmentDeliveredAt": "t"}]},
+        {"data": [{"shipmentDeliveredAt": "t"}]},
+    ],
+)
+async def test_get_mail_deliveries_accepts_every_envelope_shape(body):
+    session = _session(get=[_response(200, body)])
+    client = _authenticated_client(session)
+
+    assert await client.async_get_mail_deliveries() == [{"shipmentDeliveredAt": "t"}]
+
+
+async def test_get_mail_deliveries_reads_404_as_none():
+    session = _session(get=[_response(404, {})])
+    client = _authenticated_client(session)
+
+    assert await client.async_get_mail_deliveries() == []
+
+
+async def test_get_mail_deliveries_reads_a_null_body_as_none():
+    session = _session(get=[_response(200, None)])
+    client = _authenticated_client(session)
+
+    assert await client.async_get_mail_deliveries() == []
+
+
+async def test_get_mail_deliveries_skips_non_dict_entries():
+    session = _session(get=[_response(200, [{"id": 1}, "x", None])])
+    client = _authenticated_client(session)
+
+    assert await client.async_get_mail_deliveries() == [{"id": 1}]
+
+
+async def test_get_mail_deliveries_raises_on_a_non_list():
+    session = _session(get=[_response(200, {"items": "nope"})])
+    client = _authenticated_client(session)
+
+    with pytest.raises(DAOApiError):
+        await client.async_get_mail_deliveries()
+
+
+async def test_get_mail_deliveries_raises_on_other_errors():
+    session = _session(get=[_response(403, {})])
+    client = _authenticated_client(session)
+
+    with pytest.raises(DAOApiError) as err:
+        await client.async_get_mail_deliveries()
+    assert err.value.status_code == 403
+
+
+async def test_get_mail_deliveries_never_deletes():
+    session = _session(get=[_response(200, [])])
+    session.delete = MagicMock(side_effect=AssertionError)
+    client = _authenticated_client(session)
+
+    await client.async_get_mail_deliveries()
+
+    session.delete.assert_not_called()
+
+
+async def test_get_mail_deliveries_warns_once_about_a_wrapped_list(caplog):
+    session = _session(
+        get=[_response(200, {"items": []}), _response(200, {"items": []})]
+    )
+    client = _authenticated_client(session)
+
+    await client.async_get_mail_deliveries()
+    await client.async_get_mail_deliveries()
+
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert "'items': []" in warnings[0].getMessage()
+
+
+async def test_get_mail_deliveries_warns_about_an_answer_without_a_list(caplog):
+    session = _session(get=[_response(200, {"message": "Testvej 1"})])
+    client = _authenticated_client(session)
+
+    with pytest.raises(DAOApiError):
+        await client.async_get_mail_deliveries()
+
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert "'message': 'str'" in warnings[0].getMessage()
+    assert "Testvej" not in warnings[0].getMessage()
+
+
+async def test_get_mail_deliveries_logs_the_shape_without_values(caplog):
+    body = [{"shipmentDeliveredAt": "2026-12-02T10:15:00+01:00", "street": "Testvej"}]
+    session = _session(get=[_response(200, body)])
+    client = _authenticated_client(session)
+
+    with caplog.at_level(logging.DEBUG, logger="custom_components.dao.account.client"):
+        await client.async_get_mail_deliveries()
+
+    assert "'shipmentDeliveredAt': 'str'" in caplog.text
+    assert "Testvej" not in caplog.text
+    assert "2026-12-02" not in caplog.text

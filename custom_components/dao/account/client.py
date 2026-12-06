@@ -7,6 +7,7 @@ import contextlib
 from datetime import UTC, datetime, timedelta
 import hashlib
 import json
+import logging
 import secrets
 from typing import Any
 from urllib.parse import urlencode
@@ -16,12 +17,42 @@ import aiohttp
 from ..const import (
     DAO_AUTHORIZATION_URL,
     DAO_CLIENT_ID,
+    DAO_MAIL_DELIVERIES_URL,
     DAO_PICKUP_POINT_URL,
     DAO_REDIRECT_URI,
     DAO_REVOKE_URL,
     DAO_TOKEN_URL,
     DAO_TRACKING_URL,
 )
+
+_LOGGER = logging.getLogger(__name__)
+
+_mail_shape_warned = False
+
+
+def _shape(value: Any) -> Any:
+    """Describe a payload by key names and value types, never by its values."""
+    if isinstance(value, dict):
+        return {key: _shape(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_shape(value[0])] if value else []
+    return type(value).__name__
+
+
+def _warn_mail_shape(payload: Any) -> None:
+    """Log once when the notices are not the bare array DAO's app reads."""
+    global _mail_shape_warned  # noqa: PLW0603 -- one-shot flag must outlive the call; tests reset it
+    if _mail_shape_warned:
+        return
+    _mail_shape_warned = True
+    _LOGGER.warning(
+        "DAO answered its mailbox notices with a %s, not a list (shape %s) — "
+        "please comment on "
+        "https://github.com/ha-parcel-integrations/ha-dao/issues/21 "
+        "with this line.",
+        type(payload).__name__,
+        _shape(payload),
+    )
 
 
 class DAOApiError(Exception):
@@ -277,6 +308,34 @@ class DAOApiClient:
                 raise DAOApiError("DAO tracking response has no list")
             combined.extend(item for item in items if isinstance(item, dict))
         return combined
+
+    async def async_get_mail_deliveries(self) -> list[dict[str, Any]]:
+        """Return the "Post i din postkasse" notices; none at all is an empty list."""
+        try:
+            payload = await self._authenticated_get(DAO_MAIL_DELIVERIES_URL)
+        except DAOApiError as err:
+            # DAO's app reads a 404 as "no notices", not as a failure.
+            if err.status_code == 404:
+                _LOGGER.debug("DAO mailbox notices: HTTP 404, read as none")
+                return []
+            raise
+        if payload is None:
+            _LOGGER.debug("DAO mailbox notices: HTTP 200 with an empty body")
+            return []
+        _LOGGER.debug("DAO mailbox notices: HTTP 200, shape %s", _shape(payload))
+        if not isinstance(payload, list):
+            _warn_mail_shape(payload)
+        items = (
+            payload.get("items", payload.get("data", payload))
+            if isinstance(payload, dict)
+            else payload
+        )
+        if not isinstance(items, list):
+            raise DAOApiError(
+                "DAO mail-delivery response has no list "
+                f"({type(payload).__name__}, shape {_shape(payload)})"
+            )
+        return [item for item in items if isinstance(item, dict)]
 
     async def async_get_parcel_detail(self, tracking_id: str) -> dict[str, Any]:
         """Return one parcel's detail payload, including its ``events[]`` timeline.

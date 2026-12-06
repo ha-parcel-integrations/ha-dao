@@ -79,7 +79,8 @@
       "parcel_delivered": "Een pakket is bezorgd",
       "parcel_delivery_time_changed": "De verwachte bezorgtijd van een pakket is gewijzigd",
       "outgoing_parcel_status_changed": "De status van een uitgaand pakket is gewijzigd",
-      "outgoing_parcel_delivered": "Een uitgaand pakket is bezorgd"
+      "outgoing_parcel_delivered": "Een uitgaand pakket is bezorgd",
+      "letter_announced": "Er is een brief in je brievenbus bezorgd"
     }
   },
   "entity": {
@@ -126,6 +127,10 @@
       "outgoing_delivered_parcels": {
         "name": "Uitgaande bezorgde pakketten",
         "unit_of_measurement": "pakketten"
+      },
+      "letters": {
+        "name": "Brieven",
+        "unit_of_measurement": "brieven"
       }
     }
   },

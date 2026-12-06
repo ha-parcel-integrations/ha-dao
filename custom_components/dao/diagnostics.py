@@ -93,6 +93,7 @@ async def async_get_config_entry_diagnostics(
             "delivered": len(coordinator.delivered or []),
             "outgoing_active": len(coordinator.outgoing or []),
             "outgoing_delivered": len(coordinator.delivered_outgoing or []),
+            "letters": len(coordinator.letters or []),
         },
         "polling": {
             "tier_minutes": coordinator.current_tier_minutes,
@@ -109,4 +110,5 @@ async def async_get_config_entry_diagnostics(
         "outgoing_delivered": async_redact_data(
             coordinator.delivered_outgoing or [], TO_REDACT
         ),
+        "letters": async_redact_data(coordinator.letters or [], TO_REDACT),
     }

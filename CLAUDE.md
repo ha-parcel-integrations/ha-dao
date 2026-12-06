@@ -370,6 +370,30 @@ limits, response content type, the "unknown code" vs error signalling, the
 status vocabulary and its `ParcelStatus` mapping, and the timestamp format.
 See CONVENTIONS.md.
 
+**Account entries also carry DAO's mailbox notices (2026-12-06, issue #21)** —
+the "Post i din postkasse" feature, on PostNL's and bpost's letters model: a
+`letters` sensor and a `dao_letter_announced` event (also a device trigger),
+suppressed on the first refresh. `announced` is kept for the suite's event
+name even though DAO reports a delivery, not an announcement. Letters are not
+parcels: no canonical shape, no aggregator onboarding. Load-bearing choices:
+- **The notice payload is reconstructed from the app, not captured.** Only the
+  delivery time is known; the id falls back to that time when DAO sends no id
+  of its own, so two id-less notices with the same time count as one —
+  accepted until a real notice shows whether DAO sends an id.
+  `account/letters.py`'s one-shot WARNING logs the first notice's keys, the
+  client's one-shot WARNING fires on any answer that is not a bare array,
+  and DEBUG logs the HTTP status and the key/type shape of every answer —
+  never a value, so no address reaches a log. That is how #21 settles it.
+- **A failed or refused notice fetch never fails the poll and never starts a
+  reauth** — most accounts are not MitID-verified for it, so a rejection is
+  the normal answer. It keeps the previous list and logs one DEBUG line.
+  "None" may arrive as a 404; both that and an empty body read as no notices.
+- **The integration only reads these notices**, it never clears them.
+- `letters` exists on the tracking coordinator too (always empty) so the shared
+  platforms and diagnostics need no source check; the sensor is created for
+  account entries only, and `{entry_id}_letters` is in the sensor sweep's
+  `non_parcel_unique_ids`.
+
 ## Options and reloads
 
 For code-based carriers, the options flow starts with exactly `Parcels` and

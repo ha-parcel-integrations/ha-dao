@@ -10,6 +10,7 @@ from custom_components.dao.sensor import (
     DAOEnRouteToPickupPointSensor,
     DAOIncomingParcelsSensor,
     DAOLastUpdateSensor,
+    DAOLettersSensor,
     DAONextDeliverySensor,
     DAOOutgoingDeliveredParcelsSensor,
     DAOOutgoingParcelsSensor,
@@ -182,3 +183,12 @@ def test_outgoing_delivered_parcels_sensor():
     sensor = DAOOutgoingDeliveredParcelsSensor(coordinator, _entry())
     assert sensor.native_value == 1
     assert sensor.extra_state_attributes["parcels"][0]["barcode"] == "OUT-D"
+
+
+def test_letters_sensor_counts_and_lists():
+    coordinator = _coordinator([])
+    coordinator.letters = [{"id": "n-2"}, {"id": "n-1"}]
+    sensor = DAOLettersSensor(coordinator, _entry())
+    assert sensor.unique_id == "e1_letters"
+    assert sensor.native_value == 2
+    assert sensor.extra_state_attributes == {"letters": coordinator.letters}

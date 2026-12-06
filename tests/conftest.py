@@ -1,11 +1,13 @@
 """pytest configuration for the DAO test suite."""
 
 import sys
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.plugins import hass  # noqa: F401
 
 from custom_components.dao import status
+from custom_components.dao.account import client, letters
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +24,25 @@ def reset_one_shot_warnings():
     depend on which test already triggered that status code first.
     """
     status.reset_one_shot_warnings()
+    letters._first_sighting_warned = False
+    client._mail_shape_warned = False
+
+
+@pytest.fixture(autouse=True)
+def no_mailbox_notices(request):
+    """Answer the mailbox-notice call with "none" unless a test says otherwise.
+
+    Most setup tests patch only the parcel list; without this the extra call
+    would reach the real network. The client's own tests exercise the method.
+    """
+    if request.module.__name__.endswith("account.test_api"):
+        yield
+        return
+    with patch(
+        "custom_components.dao.account.client.DAOApiClient.async_get_mail_deliveries",
+        new=AsyncMock(return_value=[]),
+    ):
+        yield
 
 
 if sys.platform == "win32":

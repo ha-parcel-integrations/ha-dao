@@ -55,6 +55,17 @@ async def test_diagnostics_redacts_and_counts(hass):
     entry.runtime_data.coordinator.delivered = []
     entry.runtime_data.coordinator.outgoing = []
     entry.runtime_data.coordinator.delivered_outgoing = []
+    entry.runtime_data.coordinator.letters = [
+        {
+            "id": "msg-1",
+            "delivered_at": "2026-12-02T10:15:00+01:00",
+            "raw": {
+                "id": "msg-1",
+                "shipmentDeliveredAt": "2026-12-02T10:15:00+01:00",
+                "address": "Testvej 1, 1000 Copenhagen",
+            },
+        }
+    ]
 
     result = await async_get_config_entry_diagnostics(hass, entry)
 
@@ -63,6 +74,7 @@ async def test_diagnostics_redacts_and_counts(hass):
         "delivered": 0,
         "outgoing_active": 0,
         "outgoing_delivered": 0,
+        "letters": 1,
     }
     assert result["polling"] == {
         "tier_minutes": 15,
@@ -78,6 +90,10 @@ async def test_diagnostics_redacts_and_counts(hass):
     assert result["incoming"][0]["raw"]["trackingId"] == "**REDACTED**"
     assert result["incoming"][0]["raw"]["sender"] == "**REDACTED**"
     assert result["incoming"][0]["raw"]["labellessCode"] == "**REDACTED**"
+    letter = result["letters"][0]
+    assert letter["delivered_at"] == "2026-12-02T10:15:00+01:00"
+    assert letter["raw"]["address"] == "**REDACTED**"
+    assert letter["raw"]["id"] == "**REDACTED**"
     assert result["incoming"][0]["raw"]["delivery"]["handoverCode"] == "**REDACTED**"
     assert result["incoming"][0]["raw"]["delivery"]["pickupPointId"] == "**REDACTED**"
     assert result["incoming"][0]["raw"]["receiver"] == "**REDACTED**"
