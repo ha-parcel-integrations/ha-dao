@@ -376,14 +376,12 @@ the "Post i din postkasse" feature, on PostNL's and bpost's letters model: a
 suppressed on the first refresh. `announced` is kept for the suite's event
 name even though DAO reports a delivery, not an announcement. Letters are not
 parcels: no canonical shape, no aggregator onboarding. Load-bearing choices:
-- **The notice payload is reconstructed from the app, not captured.** Only the
-  delivery time is known; the id falls back to that time when DAO sends no id
-  of its own, so two id-less notices with the same time count as one —
-  accepted until a real notice shows whether DAO sends an id.
-  `account/letters.py`'s one-shot WARNING logs the first notice's keys, the
-  client's one-shot WARNING fires on any answer that is not a bare array,
-  and DEBUG logs the HTTP status and the key/type shape of every answer —
-  never a value, so no address reaches a log. That is how #21 settles it.
+- **The notice shape is confirmed (#21, 2026-12-07): a bare array of
+  `{"shipmentDeliveredAt": "<ISO UTC>"}` and nothing else** — no id, sender or
+  kind of mail. The delivery time is therefore the id, so two notices with the
+  same time count as one. The client's one-shot WARNING fires on any answer
+  that is not a bare array, and DEBUG logs the HTTP status and the key/type
+  shape of every answer, never a value.
 - **A failed or refused notice fetch never fails the poll and never starts a
   reauth** — most accounts are not MitID-verified for it, so a rejection is
   the normal answer. It keeps the previous list and logs one DEBUG line.

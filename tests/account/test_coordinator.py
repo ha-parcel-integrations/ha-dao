@@ -637,8 +637,10 @@ async def test_a_parcel_the_delivered_list_leaves_out_still_fires_delivered(hass
 # mailbox notices
 # ---------------------------------------------------------------------------
 
-NOTICE = {"id": "n-1", "shipmentDeliveredAt": "2026-12-02T10:15:00+01:00"}
-NEWER_NOTICE = {"id": "n-2", "shipmentDeliveredAt": "2026-12-03T10:15:00+01:00"}
+NOTICE = {"shipmentDeliveredAt": "2026-12-02T02:32:03Z"}
+NEWER_NOTICE = {"shipmentDeliveredAt": "2026-12-03T02:10:00Z"}
+N1 = NOTICE["shipmentDeliveredAt"]
+N2 = NEWER_NOTICE["shipmentDeliveredAt"]
 
 
 def _letter_client(*responses) -> AsyncMock:
@@ -655,7 +657,7 @@ async def test_letters_are_published_newest_first(hass):
 
     await coordinator._async_update_data()
 
-    assert [letter["id"] for letter in coordinator.letters] == ["n-2", "n-1"]
+    assert [letter["id"] for letter in coordinator.letters] == [N2, N1]
     assert coordinator.letters[0]["raw"] == NEWER_NOTICE
 
 
@@ -676,7 +678,7 @@ async def test_letter_announced_fires_only_for_new_notices(hass):
     await hass.async_block_till_done()
 
     assert len(events) == 1
-    assert events[0].data["id"] == "n-2"
+    assert events[0].data["id"] == N2
     assert events[0].data["delivered_at"] == NEWER_NOTICE["shipmentDeliveredAt"]
     assert events[0].data["carrier"] == "DAO"
     assert events[0].data["device_id"] == device.id
@@ -693,7 +695,7 @@ async def test_first_letter_after_an_empty_start_is_announced(hass):
     await coordinator._async_update_data()
     await hass.async_block_till_done()
 
-    assert [e.data["id"] for e in events] == ["n-1"]
+    assert [e.data["id"] for e in events] == [N1]
 
 
 @pytest.mark.parametrize(
@@ -717,7 +719,7 @@ async def test_letters_failure_keeps_the_list_and_the_parcels(hass, error):
     data = await coordinator._async_update_data()
 
     assert [p["barcode"] for p in data] == [ACTIVE_CODE]
-    assert [letter["id"] for letter in coordinator.letters] == ["n-1"]
+    assert [letter["id"] for letter in coordinator.letters] == [N1]
 
 
 async def test_letters_fetch_persists_a_rotated_refresh_token(hass):

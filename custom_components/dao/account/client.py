@@ -24,6 +24,7 @@ from ..const import (
     DAO_TOKEN_URL,
     DAO_TRACKING_URL,
 )
+from ..status import NEW_ISSUE_URL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,11 +48,10 @@ def _warn_mail_shape(payload: Any) -> None:
     _mail_shape_warned = True
     _LOGGER.warning(
         "DAO answered its mailbox notices with a %s, not a list (shape %s) — "
-        "please comment on "
-        "https://github.com/ha-parcel-integrations/ha-dao/issues/21 "
-        "with this line.",
+        "please open an issue (%s) and paste this line.",
         type(payload).__name__,
         _shape(payload),
+        NEW_ISSUE_URL,
     )
 
 

@@ -7,7 +7,7 @@ import pytest
 from pytest_homeassistant_custom_component.plugins import hass  # noqa: F401
 
 from custom_components.dao import status
-from custom_components.dao.account import client, letters
+from custom_components.dao.account import client
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +24,6 @@ def reset_one_shot_warnings():
     depend on which test already triggered that status code first.
     """
     status.reset_one_shot_warnings()
-    letters._first_sighting_warned = False
     client._mail_shape_warned = False
 
 
